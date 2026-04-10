@@ -30,7 +30,7 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-#define BLINK_FREQUENCY  2                   // Red LED blink rate in Hz (2-5 Hz)
+#define BLINK_FREQUENCY  3                   // Red LED blink rate in Hz (2-5 Hz)
 #define BLINK_PERIOD     (1000 / (2 * BLINK_FREQUENCY))  // Half-period in ms for 50% duty cycle
 #define START_UP_GRACE_PERIOD_MS 15000       // 15 seconds startup grace period
 /* USER CODE END PD */
@@ -40,19 +40,17 @@
 /* USER CODE END PM */
 
 /* Private variables ---------------------------------------------------------*/
-TIM_HandleTypeDef htim3;
 
 /* USER CODE BEGIN PV */
-TIM_HandleTypeDef htim3;          // Timer 3 handle for PWM on PA7 (red LED)
-uint32_t last_blink_time = 0;     // Timestamp of last LED toggle (ms)
-uint8_t red_led_state = 0;        // Current red LED state: 0 = OFF, 1 = ON
+uint32_t last_blink_time = 0;
+uint8_t red_led_state = 0;
 
-/* Live Expression Debug Overrides */
-uint8_t debug_override = 0;       // 0 = Automatic (FSAE Rules), 1 = Manual Control
-uint8_t debug_green = 0;          // Manual Green LED state (0 = OFF, 1 = ON)
-uint8_t debug_red = 0;            // Manual Red LED state (0 = OFF, 1 = Flashing)
-uint8_t debug_red_solid = 0;      // Manual Red LED state (1 = Solid ON - bypasses flashing)
-uint8_t live_input_state = 0;     // 1 = Input Pin is HIGH, 0 = LOW
+/* Debug Overrides */
+uint8_t debug_override = 0;
+uint8_t debug_green = 0;
+uint8_t debug_red = 0;
+uint8_t debug_red_solid = 0;
+uint8_t live_input_state = 0;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -60,8 +58,6 @@ void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
 static void MX_TIM3_Init(void);
 /* USER CODE BEGIN PFP */
-void MX_GPIO_Init(void);
-void MX_TIM3_Init(void);
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -105,17 +101,16 @@ int main(void)
   {
     if (debug_override)
     {
-      /* --- MANUAL DEBUG OVERRIDE MODE --- */
-      // Control Green LED
+      // manual mode
       HAL_GPIO_WritePin(Green_GPIO_GPIO_Port, Green_GPIO_Pin, debug_green ? GPIO_PIN_SET : GPIO_PIN_RESET);
 
-      // Control Red LED (Blinking logic)
       if (debug_red_solid)
       {
         HAL_GPIO_WritePin(Red_GPIO_GPIO_Port, Red_GPIO_Pin, GPIO_PIN_SET);
       }
       else if (debug_red)
       {
+        // blink red
         if (HAL_GetTick() - last_blink_time >= BLINK_PERIOD)
         {
           last_blink_time = HAL_GetTick();
@@ -132,33 +127,24 @@ int main(void)
     }
     else
     {
-      /* --- AUTOMATIC MODE (FSAE RULES) --- */
-      // Check if we are still in the 15-second startup grace period
+      // startup grace period
       if (HAL_GetTick() < START_UP_GRACE_PERIOD_MS)
       {
-        // Turn green LED on
         HAL_GPIO_WritePin(Green_GPIO_GPIO_Port, Green_GPIO_Pin, GPIO_PIN_SET);
-
-        // Turn red LED off
         HAL_GPIO_WritePin(Red_GPIO_GPIO_Port, Red_GPIO_Pin, GPIO_PIN_RESET);
-
-        // Reset blink state so red starts cleanly if fault occurs later
         red_led_state = 0;
         last_blink_time = HAL_GetTick();
       }
       else
       {
-        // Update live monitor
         GPIO_PinState fault_status = HAL_GPIO_ReadPin(Input_GPIO_Port, Input_Pin);
         live_input_state = (fault_status == GPIO_PIN_SET);
 
-        // --- NEW POLARITY: HIGH = FAULT ---
-        if (fault_status == GPIO_PIN_SET)
+        if (fault_status == GPIO_PIN_SET) 
         {
-          // Turn green LED off
+          // fault detected
           HAL_GPIO_WritePin(Green_GPIO_GPIO_Port, Green_GPIO_Pin, GPIO_PIN_RESET);
 
-          // Blink red LED at 2Hz
           if (HAL_GetTick() - last_blink_time >= BLINK_PERIOD)
           {
             last_blink_time = HAL_GetTick();
@@ -166,8 +152,9 @@ int main(void)
             HAL_GPIO_WritePin(Red_GPIO_GPIO_Port, Red_GPIO_Pin, red_led_state ? GPIO_PIN_SET : GPIO_PIN_RESET);
           }
         }
-        else  // LOW = NO FAULT
+        else 
         {
+          // no fault
           HAL_GPIO_WritePin(Green_GPIO_GPIO_Port, Green_GPIO_Pin, GPIO_PIN_SET);
           HAL_GPIO_WritePin(Red_GPIO_GPIO_Port, Red_GPIO_Pin, GPIO_PIN_RESET);
           red_led_state = 0;
